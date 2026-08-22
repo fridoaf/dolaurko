@@ -1,0 +1,80 @@
+# ===============================================================================
+# URKO Bot — .gitignore
+# ===============================================================================
+
+# --- Kredensial & rahasia (JANGAN pernah di-commit) --------------------------
+# File auth akun Telegram Mini App (mengandung tgWebAppData / initData).
+# Setiap akun tersimpan sebagai satu file di data/<nama-akun> (mode 600).
+data/*
+!data/.gitkeep
+
+# Session MTProto (Telethon) dari get_initdata.py
+sessions/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# State runtime yang tergenerate otomatis (chess history, lock, dll)
+# sudah tercakup oleh `data/*` di atas; baris ini hanya sebagai penanda.
+
+# --- Python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.ipynb_checkpoints/
+*.manifest
+*.spec
+
+# Virtual environment
+.venv/
+venv/
+env/
+ENV/
+
+# --- Node / JavaScript -------------------------------------------------------
+# dependency
+node_modules/
+# build output frontend (Vite)
+web/dist/
+# cache & coverage
+.vite/
+coverage/
+web/coverage/
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.log
+
+# --- Editor / IDE ------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.iml
+
+# --- OS / temp ---------------------------------------------------------------
+*.tmp
+*.temp
+*~

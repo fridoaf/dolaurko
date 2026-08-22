@@ -1,0 +1,5 @@
+requests
+python-socketio[client]
+rich
+python-chess>=1.999,<2
+telethon

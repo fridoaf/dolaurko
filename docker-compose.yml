@@ -1,0 +1,29 @@
+services:
+  urko:
+    build:
+      context: .
+
+    image: urko-bot:latest
+    container_name: urko-bot
+    restart: unless-stopped
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - urko-data:/app/data
+
+    environment:
+      URKO_WEB_HOST: 0.0.0.0
+      URKO_WEB_PORT: "8000"
+      TZ: Asia/Jakarta
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  urko-data:

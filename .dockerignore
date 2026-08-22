@@ -1,0 +1,34 @@
+# Jangan dikirim ke build context / di-bake ke image
+.git
+.gitignore
+.gitkeep
+
+# Environment & credentials (kredensial TIDAK boleh masuk image)
+.env
+data
+sessions
+
+# Python
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+
+# Node
+node_modules
+web/dist
+web/.vite
+web/coverage
+
+# Sisa-sisa development
+tests
+test
+extras
+*.log
+
+# File proyek / dokumentasi (tidak dibutuhkan saat runtime)
+Dockerfile
+docker-compose.yml
+.dockerignore
+*.md

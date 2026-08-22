@@ -1,0 +1,71 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  /* Dark theme — Cobalt night: token values swapped, structure unchanged.
+     Text tokens sit at L≥62% to hold WCAG 4.5:1 against the L≤18% surfaces. */
+  --color-paper: oklch(16% 0.022 262);
+  --color-paper-2: oklch(20% 0.026 262);
+  --color-surface: oklch(18.5% 0.024 262);
+  --color-rule: oklch(32% 0.03 262);
+  --color-rule-strong: oklch(48% 0.04 260);
+  --color-muted: oklch(66% 0.03 260);
+  --color-ink-soft: oklch(82% 0.025 260);
+  --color-ink: oklch(94% 0.015 260);
+  --color-accent: oklch(66% 0.18 259);
+  --color-accent-soft: oklch(28% 0.08 259);
+  --color-accent-ink: oklch(12% 0.02 262);
+  --color-focus: oklch(72% 0.16 259);
+  --color-positive: oklch(78% 0.14 155);
+  --color-positive-soft: oklch(26% 0.06 155);
+  --color-chart-energy: oklch(74% 0.13 155);
+  --color-chart-grid: oklch(26% 0.02 262);
+  --color-warning: oklch(80% 0.13 82);
+  --color-warning-soft: oklch(30% 0.07 78);
+  --color-error: oklch(72% 0.17 25);
+  --color-error-soft: oklch(28% 0.08 25);
+  --color-terminal: oklch(11% 0.02 262);
+  --color-terminal-ink: oklch(88% 0.1 155);
+  --color-terminal-muted: oklch(62% 0.02 260);
+  --color-overlay: oklch(8% 0.02 262 / 0.62);
+
+  --font-display: 'Space Grotesk', ui-sans-serif, sans-serif;
+  --font-body: 'IBM Plex Sans', ui-sans-serif, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, monospace;
+
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.25rem;
+  --text-lg: 1.5625rem;
+  --text-xl: 1.953rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-max: 8px;
+  --rule-thin: 1px;
+  --rule-strong: 2px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-sticky: 200;
+  --z-modal: 400;
+  --z-toast: 500;
+}
