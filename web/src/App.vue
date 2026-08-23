@@ -33,6 +33,7 @@ import {
   isActiveProcess,
   isAuthMutationBlocked,
   normalizeAccounts,
+  normalizeChessStats,
   normalizeLogEntries,
   normalizeLogs,
   normalizeProcesses,
@@ -67,6 +68,7 @@ const authBusy = ref(false)
 const removeTarget = ref(null)
 const authForm = reactive({ mode: 'add', account: '', url: '' })
 const chessStats = ref([])
+const expandedChessAccount = ref('')
 let source = null
 let refreshTimer = null
 let logTimer = null
@@ -121,16 +123,15 @@ async function loadRecovery() {
 async function loadChessStats() {
   try {
     const data = await api.chessStats()
-    chessStats.value = Array.isArray(data?.accounts) ? data.accounts : []
+    chessStats.value = normalizeChessStats(data)
   } catch {
     // Persistent stats are secondary; keep controls available without them.
   }
 }
 
 function winRateText(stats) {
-  const finished = stats.wins + stats.losses + stats.draws
-  if (!finished) return EM_DASH
-  return `${Math.round((stats.wins / finished) * 100)}%`
+  if (stats.winRate === null) return EM_DASH
+  return `${stats.winRate}%`
 }
 
 function resultSparkClass(result) {
@@ -138,6 +139,15 @@ function resultSparkClass(result) {
   if (result === 'loss') return 'spark--loss'
   if (result === 'draw') return 'spark--draw'
   return 'spark--other'
+}
+
+function toggleChessDetail(account) {
+  expandedChessAccount.value = expandedChessAccount.value === account ? '' : account
+}
+
+function signedGold(value) {
+  if (value === null || value === undefined) return EM_DASH
+  return `${value > 0 ? '+' : ''}${formatMetric(value)}`
 }
 
 async function saveRecovery() {
@@ -623,12 +633,39 @@ onBeforeUnmount(() => {
           <article v-for="stats in chessStats" :key="`chess-stats-${stats.account}`" class="chess-stats-card">
             <header>
               <strong :title="stats.account">{{ stats.account }}</strong>
-              <span class="chess-stats-rate" :data-tone="stats.netGold < 0 ? 'error' : stats.netGold > 0 ? 'positive' : 'neutral'">win {{ winRateText(stats) }}</span>
+              <span class="chess-stats-rate" :data-tone="stats.netGoldTone">win {{ winRateText(stats) }}</span>
             </header>
             <p class="chess-stats-line">{{ stats.wins }}W · {{ stats.losses }}L · {{ stats.draws }}D <span class="chess-stats-dim">({{ stats.games }} game)</span></p>
-            <p class="chess-stats-line">Net <strong :data-tone="stats.netGold < 0 ? 'error' : stats.netGold > 0 ? 'positive' : 'neutral'">{{ stats.netGold > 0 ? '+' : '' }}{{ formatMetric(stats.netGold) }}</strong> <span class="chess-stats-dim">· vs bot {{ stats.vsBot.wins }}W/{{ stats.vsBot.losses }}L/{{ stats.vsBot.draws }}D</span></p>
+            <p class="chess-stats-line">Net <strong :data-tone="stats.netGoldTone">{{ signedGold(stats.netGold) }}</strong> <span class="chess-stats-dim">· vs bot {{ stats.vsBot.wins }}W/{{ stats.vsBot.losses }}L/{{ stats.vsBot.draws }}D · vs manusia {{ stats.vsHuman.wins }}W/{{ stats.vsHuman.losses }}L/{{ stats.vsHuman.draws }}D</span></p>
+            <p class="chess-stats-line chess-stats-dim">
+              Rata-rata {{ stats.avgMoves === null ? EM_DASH : stats.avgMoves }} langkah
+              <span v-if="stats.anomalyCount" class="chess-anomaly-flag" :title="`${stats.anomalyCount} game menang tapi Gold berkurang (mis. kalah waktu)`"><PhWarning :size="13" weight="fill" aria-hidden="true" />{{ stats.anomalyCount }} menang-rugi</span>
+            </p>
+            <div v-if="stats.budget" class="chess-budget" :title="`Campaign ${stats.budget.gamesCompleted}/${stats.budget.gamesClaimed} game`">
+              <div class="chess-budget-head"><span>Budget campaign</span><strong>{{ stats.budget.gamesCompleted }}/{{ stats.budget.gamesClaimed }}</strong></div>
+              <div class="chess-budget-track"><span class="chess-budget-fill" :style="{ width: `${stats.budgetPercent || 0}%` }"></span></div>
+            </div>
+            <div v-if="stats.motivoBreakdown.length" class="chess-motivo" aria-label="Alasan game berakhir">
+              <span v-for="item in stats.motivoBreakdown" :key="`motivo-${stats.account}-${item.motivo}`" class="chess-motivo-chip" :title="item.motivo">{{ item.label }} <strong>{{ item.count }}</strong></span>
+            </div>
             <div v-if="stats.lastResults.length" class="chess-spark" role="img" aria-label="Hasil 50 game terakhir">
               <span v-for="(result, index) in stats.lastResults" :key="`spark-${stats.account}-${index}`" class="chess-spark-cell" :class="resultSparkClass(result)" :title="result"></span>
+            </div>
+            <button v-if="stats.lastGames.length" class="chess-detail-toggle" type="button" :aria-expanded="expandedChessAccount === stats.account" @click="toggleChessDetail(stats.account)">
+              <PhCaretDown :class="{ 'turn-half': expandedChessAccount === stats.account }" :size="15" weight="bold" aria-hidden="true" />
+              {{ expandedChessAccount === stats.account ? 'Tutup detail game' : `Lihat ${stats.lastGames.length} game terakhir` }}
+            </button>
+            <div v-if="expandedChessAccount === stats.account && stats.lastGames.length" class="chess-games-table" role="table" aria-label="Detail game Chess terakhir">
+              <div class="chess-games-row chess-games-row--head" role="row">
+                <span role="columnheader">Hasil</span><span role="columnheader">Δ Gold</span><span role="columnheader">Langkah</span><span role="columnheader">Lawan</span><span role="columnheader">Alasan</span>
+              </div>
+              <div v-for="game in stats.lastGames" :key="`game-${stats.account}-${game.id}`" class="chess-games-row" :class="{ 'chess-games-row--anomaly': game.anomaly }" role="row">
+                <span role="cell" data-label="Hasil"><span class="chess-result-mark" :class="game.resultClass">{{ game.result }}</span></span>
+                <span role="cell" data-label="Δ Gold" :data-tone="game.goldTone">{{ signedGold(game.goldDelta) }}</span>
+                <span role="cell" data-label="Langkah">{{ game.moves === null ? EM_DASH : game.moves }}</span>
+                <span role="cell" data-label="Lawan">{{ game.opponentLabel }}</span>
+                <span role="cell" data-label="Alasan"><span :title="game.motivo || ''">{{ game.motivoLabel }}</span><PhWarning v-if="game.anomaly" class="chess-inline-warn" :size="13" weight="fill" aria-hidden="true" /></span>
+              </div>
             </div>
           </article>
         </div>

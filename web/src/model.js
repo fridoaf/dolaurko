@@ -153,6 +153,117 @@ export function formatMetric(value, options = {}) {
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2, ...options }).format(number)
 }
 
+// Human-readable label for the server ending reason (`motivo`) stored per game.
+// URKO emits Spanish reason codes; map the common ones and gracefully fall
+// back to a de-slugged version of anything unknown.
+const MOTIVO_LABELS = {
+  mate: 'Skakmat',
+  jaque_mate: 'Skakmat',
+  tiempo: 'Kalah waktu',
+  rendicion: 'Menyerah',
+  abandono: 'Lawan kabur',
+  tablas: 'Remis',
+  tablas_repeticion: 'Remis (repetisi)',
+  tablas_material: 'Remis (materi mati)',
+  tablas_sin_comer: 'Remis (50 langkah)',
+  tablas_acuerdo: 'Remis (sepakat)',
+  ahogado: 'Remis (stalemate)',
+}
+
+export function motivoLabel(motivo) {
+  if (!motivo) return EM_DASH
+  const key = String(motivo).toLowerCase()
+  return MOTIVO_LABELS[key] || key.replace(/_/g, ' ')
+}
+
+export function opponentLabel(opponentBot) {
+  if (opponentBot === true) return 'Bot'
+  if (opponentBot === false) return 'Manusia'
+  return EM_DASH
+}
+
+// Normalize one account's extended chess stats coming from GET /api/chess/stats.
+// Tolerates missing/legacy fields so an older backend never breaks the UI.
+export function normalizeChessStats(payload) {
+  const source = Array.isArray(payload) ? payload : normalizeList(payload, 'accounts')
+  return source.map((raw) => {
+    const wins = finiteNumber(raw?.wins) ?? 0
+    const losses = finiteNumber(raw?.losses) ?? 0
+    const draws = finiteNumber(raw?.draws) ?? 0
+    const finishedGames = wins + losses + draws
+    const netGold = finiteNumber(raw?.netGold) ?? 0
+    const byMotivo = raw?.byMotivo && typeof raw.byMotivo === 'object' ? raw.byMotivo : {}
+    const motivoBreakdown = Object.entries(byMotivo)
+      .map(([motivo, count]) => ({ motivo, label: motivoLabel(motivo), count: finiteNumber(count) ?? 0 }))
+      .filter((item) => item.count > 0)
+      .sort((left, right) => right.count - left.count)
+    const budgetRaw = raw?.budget && typeof raw.budget === 'object' ? raw.budget : null
+    const budget = budgetRaw
+      ? {
+          gamesClaimed: finiteNumber(budgetRaw.gamesClaimed) ?? 0,
+          gamesCompleted: finiteNumber(budgetRaw.gamesCompleted) ?? 0,
+          activeGameId: budgetRaw.activeGameId ?? null,
+        }
+      : null
+    const lastGames = Array.isArray(raw?.lastGames)
+      ? raw.lastGames.map((game, index) => {
+          const delta = finiteNumber(game?.gold_delta)
+          const result = String(game?.result || 'unknown').toLowerCase()
+          return {
+            id: String(game?.game_id ?? `game-${index}`),
+            gameId: game?.game_id ?? null,
+            result,
+            resultClass: resultSparkClass(result),
+            goldDelta: delta,
+            goldTone: delta === null || delta === 0 ? 'neutral' : delta > 0 ? 'positive' : 'error',
+            moves: finiteNumber(game?.moves),
+            opponentLabel: opponentLabel(typeof game?.opponent_bot === 'boolean' ? game.opponent_bot : null),
+            motivo: game?.motivo ?? null,
+            motivoLabel: motivoLabel(game?.motivo),
+            bet: finiteNumber(game?.bet),
+            // A win that still lost Gold (e.g. lost on time) is the key anomaly
+            // the flat sparkline hides — flag it so the UI can highlight it.
+            anomaly: result === 'win' && delta !== null && delta < 0,
+          }
+        })
+      : []
+    return {
+      account: String(raw?.account ?? EM_DASH),
+      games: finiteNumber(raw?.games) ?? 0,
+      finished: finiteNumber(raw?.finished) ?? 0,
+      wins,
+      losses,
+      draws,
+      other: finiteNumber(raw?.other) ?? 0,
+      finishedGames,
+      winRate: finishedGames > 0 ? Math.round((wins / finishedGames) * 100) : null,
+      netGold,
+      netGoldTone: netGold < 0 ? 'error' : netGold > 0 ? 'positive' : 'neutral',
+      avgMoves: finiteNumber(raw?.avgMoves),
+      bestGold: raw?.bestGold ?? null,
+      worstGold: raw?.worstGold ?? null,
+      motivoBreakdown,
+      budget,
+      budgetPercent:
+        budget && budget.gamesClaimed > 0
+          ? Math.max(0, Math.min(100, Math.round((budget.gamesCompleted / budget.gamesClaimed) * 100)))
+          : null,
+      lastGames,
+      lastResults: Array.isArray(raw?.lastResults) ? raw.lastResults : [],
+      vsBot: raw?.vsBot ?? { games: 0, wins: 0, losses: 0, draws: 0 },
+      vsHuman: raw?.vsHuman ?? { games: 0, wins: 0, losses: 0, draws: 0 },
+      anomalyCount: lastGames.filter((game) => game.anomaly).length,
+    }
+  })
+}
+
+function resultSparkClass(result) {
+  if (result === 'win') return 'spark--win'
+  if (result === 'loss') return 'spark--loss'
+  if (result === 'draw') return 'spark--draw'
+  return 'spark--other'
+}
+
 export function aggregateAccounts(accounts, processes) {
   const sumKnown = (key) => {
     const known = accounts.map((account) => account[key]).filter((value) => finiteNumber(value) !== null)

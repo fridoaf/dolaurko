@@ -4,6 +4,7 @@ import {
   buildChessOptions,
   buildFarmOptions,
   normalizeAccounts,
+  normalizeChessStats,
   normalizeLogs,
   normalizeProcesses,
   isActiveProcess,
@@ -174,5 +175,75 @@ describe('payload kontrol', () => {
     })
     expect(buildChessOptions({ ...form, engine: '' })).not.toHaveProperty('engine')
     expect(() => buildChessOptions({ ...form, bet: 1234 })).toThrow('Pilihan taruhan Chess tidak valid.')
+  })
+})
+
+describe('normalizeChessStats — kontrak /api/chess/stats yang diperluas', () => {
+  it('menurunkan winRate, tone Gold, avgMoves, dan breakdown motivo', () => {
+    const [stats] = normalizeChessStats({
+      accounts: [{
+        account: 'tohir',
+        games: 4,
+        finished: 3,
+        wins: 2,
+        losses: 1,
+        draws: 0,
+        netGold: -279840,
+        avgMoves: 40.5,
+        byMotivo: { mate: 2, tiempo: 1, tablas_repeticion: 3 },
+        vsBot: { games: 0, wins: 0, losses: 0, draws: 0 },
+        vsHuman: { games: 3, wins: 2, losses: 1, draws: 0 },
+        lastResults: ['win', 'loss', 'win'],
+      }],
+    })
+    expect(stats.winRate).toBe(67) // 2/3
+    expect(stats.netGoldTone).toBe('error')
+    expect(stats.avgMoves).toBe(40.5)
+    // Diurutkan menurun berdasarkan count, dengan label ramah.
+    expect(stats.motivoBreakdown[0]).toMatchObject({ motivo: 'tablas_repeticion', label: 'Remis (repetisi)', count: 3 })
+    expect(stats.motivoBreakdown.map((item) => item.count)).toEqual([3, 2, 1])
+  })
+
+  it('menandai anomali: menang tapi Gold berkurang (kalah waktu)', () => {
+    const [stats] = normalizeChessStats({
+      accounts: [{
+        account: 'tohir',
+        wins: 1,
+        losses: 0,
+        draws: 0,
+        netGold: -339840,
+        lastGames: [
+          { game_id: '998447', result: 'win', gold_delta: -339840, moves: 54, opponent_bot: false, motivo: 'tiempo', bet: 50000 },
+          { game_id: '998177', result: 'win', gold_delta: 10000, moves: 18, opponent_bot: false, motivo: 'mate' },
+        ],
+      }],
+    })
+    expect(stats.anomalyCount).toBe(1)
+    const [anomaly, normal] = stats.lastGames
+    expect(anomaly).toMatchObject({ anomaly: true, goldTone: 'error', motivoLabel: 'Kalah waktu', opponentLabel: 'Manusia' })
+    expect(normal).toMatchObject({ anomaly: false, goldTone: 'positive', motivoLabel: 'Skakmat' })
+  })
+
+  it('menghitung budgetPercent dari ledger campaign dan menoleransi tanpa ledger', () => {
+    const [withBudget] = normalizeChessStats({ accounts: [{ account: 'a', budget: { gamesClaimed: 400, gamesCompleted: 100, activeGameId: '999' } }] })
+    expect(withBudget.budgetPercent).toBe(25)
+    expect(withBudget.budget.activeGameId).toBe('999')
+    const [without] = normalizeChessStats({ accounts: [{ account: 'b' }] })
+    expect(without.budget).toBeNull()
+    expect(without.budgetPercent).toBeNull()
+  })
+
+  it('tidak pecah pada payload backend lama tanpa field baru', () => {
+    const [stats] = normalizeChessStats({ accounts: [{ account: 'legacy', wins: 1, losses: 0, draws: 0, netGold: 5, lastResults: ['win'] }] })
+    expect(stats.lastGames).toEqual([])
+    expect(stats.motivoBreakdown).toEqual([])
+    expect(stats.avgMoves).toBeNull()
+    expect(stats.anomalyCount).toBe(0)
+    expect(stats.winRate).toBe(100)
+  })
+
+  it('menerima array telanjang maupun pembungkus accounts', () => {
+    expect(normalizeChessStats([{ account: 'x' }])).toHaveLength(1)
+    expect(normalizeChessStats(null)).toEqual([])
   })
 })
