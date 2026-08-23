@@ -38,6 +38,12 @@ REP_FAST_SECONDS = 1.0
 REP_DEEP_SECONDS = 6.0
 # Anti-draw: how much worse (centipawns, engine POV) an alternative move may be.
 REP_CP_TOLERANCE = 60
+# Anti-draw economics: a draw banks 0 Gold while a loss costs the full bet, so
+# escaping a repetition/draw into a still-playable position is worth paying far
+# more than REP_CP_TOLERANCE — the draw wins nothing, playing on keeps real
+# winning chances. Only applied when the position is NOT already lost, and only
+# toward alternatives that stay playable (never dodge a draw into a loss).
+REP_ESCAPE_CP_TOLERANCE = 300
 # Anti-draw: below this edge (engine POV) a position counts "balanced" and the
 # bot may pay a small eval cost to keep playing instead of walking into a draw.
 REP_BALANCED_CP = 250
@@ -584,10 +590,26 @@ class UrkoChessRunner:
         if usable:
             usable.sort(key=lambda item: (item[0], -item[2]))
             count, move, cp = usable[0]
+            # Economics: a draw banks 0 Gold while a loss costs the full bet, so
+            # when the best move actually hands the server a draw (a direct
+            # threefold now, or a revisit the opponent can complete next move),
+            # escaping into a still-playable position is worth paying far more
+            # than the normal tolerance. The only hard limit is that we must not
+            # dodge a draw into a losing position: the escape is gated on the
+            # alternative staying at or above -REP_BALANCED_CP.
+            escaping_draw = best_draws or best_count >= 3
+            stays_playable = cp >= -REP_BALANCED_CP
+            tolerance = REP_ESCAPE_CP_TOLERANCE if (escaping_draw and stays_playable) else REP_CP_TOLERANCE
             improves = count < best_count or (count == best_count and cp > best_cp)
-            if improves and cp >= best_cp - REP_CP_TOLERANCE:
+            # When the best move is a certain draw, ANY playable non-drawing
+            # alternative beats it — it need not also reduce the rep count.
+            worth_playing_on = improves or (escaping_draw and stays_playable)
+            if worth_playing_on and cp >= best_cp - tolerance:
                 label = "hindari draw server" if count <= 1 else "kurangi risiko repetisi"
-                log(f"ANTI-DRAW | {label}; {move.uci()} (rep={count}, Δcp={cp - best_cp:+d} dari best)")
+                log(
+                    f"ANTI-DRAW | {label}; {move.uci()} "
+                    f"(rep={count}, Δcp={cp - best_cp:+d} dari best, tol={tolerance})"
+                )
                 self._draw_avoided += 1
                 return move.uci()
             log(f"ANTI-DRAW | alternatif terlalu mahal; mainkan best {best_move.uci()} (rep={best_count})")

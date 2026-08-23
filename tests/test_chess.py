@@ -404,6 +404,47 @@ class AntiDrawChoiceTests(unittest.TestCase):
         move = runner.choose_move(state)
         self.assertEqual(move, "g1f3")
 
+    def test_escapes_certain_draw_paying_more_than_normal_tolerance(self):
+        # Best move completes the threefold (rep_count=2 → count 3, a certain
+        # draw). A playable alternative costs 210cp — past REP_CP_TOLERANCE (60)
+        # but within REP_ESCAPE_CP_TOLERANCE (300). Since a draw banks 0 Gold,
+        # the bot should pay the cost and keep playing instead of drawing.
+        engine = FakeEngine(analyses=[("g1f3", 10), ("e2e4", -200), ("d2d4", -260)])
+        runner = make_choose_runner(engine, anti_draw=True)
+        _, state, _ = shuffled_knights_state(rep_count=2)
+        state["legales"] = [m.uci() for m in state_to_board(state["tablero"]).legal_moves]
+        move = runner.choose_move(state)
+        self.assertEqual(move, "e2e4")  # escapes the draw despite -210cp cost
+        self.assertEqual(runner._draw_avoided, 1)
+
+    def test_never_dodges_a_draw_into_a_losing_position(self):
+        # Same certain-draw best move, but the only non-drawing alternative is
+        # clearly losing (-400cp, below -REP_BALANCED_CP). Escaping here would
+        # trade a 0-Gold draw for a likely -bet loss, so the draw is kept.
+        engine = FakeEngine(analyses=[("g1f3", 10), ("e2e4", -400)])
+        runner = make_choose_runner(engine, anti_draw=True)
+        _, state, _ = shuffled_knights_state(rep_count=2)
+        state["legales"] = ["g1f3", "e2e4"]
+        move = runner.choose_move(state)
+        self.assertEqual(move, "g1f3")  # a draw beats walking into a loss
+        self.assertEqual(runner._draw_avoided, 0)
+
+    def test_normal_tolerance_still_applies_when_best_move_is_not_a_draw(self):
+        # Best move is fresh (does NOT trigger a draw): the wide escape budget
+        # must not apply. A 210cp-worse alternative stays rejected under the
+        # normal 60cp tolerance.
+        engine = FakeEngine(analyses=[("g1f3", 10), ("e2e4", -200)])
+        runner = make_choose_runner(engine, anti_draw=True)
+        # rep_count=1: g1f3 only revisits (count 2), not a certain draw, but the
+        # opponent could complete it — still, escaping_draw is False here.
+        _, state, _ = shuffled_knights_state(rep_count=1)
+        state["legales"] = ["g1f3", "e2e4"]
+        move = runner.choose_move(state)
+        # count-2 g1f3 vs novel e2e4: e2e4 reduces the count (1<2) so it is the
+        # improvement, but at -210cp it exceeds the normal 60cp tolerance → the
+        # revisit is kept (unchanged legacy behavior for non-certain draws).
+        self.assertEqual(move, "g1f3")
+
     def test_anti_draw_disabled_plays_engine_best(self):
         engine = FakeEngine(analyses=[("g1f3", 10)])
         runner = make_choose_runner(engine, anti_draw=False)
